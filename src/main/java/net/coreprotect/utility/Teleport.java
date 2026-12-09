@@ -32,6 +32,12 @@ public class Teleport {
         try {
             Set<Material> unsafeBlocks = new HashSet<>(Arrays.asList(Material.LAVA));
             unsafeBlocks.addAll(BlockGroup.FIRE);
+            for (String name : new String[] { "SULFUR_SPIKE", "ICICLE" }) {
+                Material material = Material.getMaterial(name);
+                if (material != null) {
+                    unsafeBlocks.add(material);
+                }
+            }
 
             int worldHeight = location.getWorld().getMaxHeight();
             int playerX = location.getBlockX();
