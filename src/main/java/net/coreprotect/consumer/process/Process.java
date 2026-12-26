@@ -49,6 +49,10 @@ public class Process {
     public static final int INVENTORY_CONTAINER_ROLLBACK_UPDATE = 28;
     public static final int BLOCK_INVENTORY_ROLLBACK_UPDATE = 29;
 
+    // MySQL commits each consumer pass in segments, so a large backlog never becomes one long transaction.
+    private static final int MYSQL_SEGMENT_RECORDS = 1000;
+    private static final long MYSQL_SEGMENT_NANOS = 5_000_000_000L;
+
     public static int lastLockUpdate = 0;
     private static volatile int currentConsumerSize = 0;
 
@@ -126,6 +130,9 @@ public class Process {
             PreparedStatement preparedStmtBlockdata = Database.prepareStatement(connection, Database.BLOCKDATA, false);
 
             // Scan through consumer data
+            boolean segmentCommits = Config.getGlobal().MYSQL;
+            int segmentRecords = 0;
+            long segmentStart = System.nanoTime();
             Database.beginTransaction(statement, Config.getGlobal().MYSQL);
             for (int i = 0; i < consumerDataSize; i++) {
                 Object[] data = consumerData.get(i);
@@ -254,6 +261,17 @@ public class Process {
                     }
                 }
                 currentConsumerSize--;
+
+                if (segmentCommits && i + 1 < consumerDataSize) {
+                    segmentRecords++;
+                    if (segmentRecords >= MYSQL_SEGMENT_RECORDS || System.nanoTime() - segmentStart >= MYSQL_SEGMENT_NANOS) {
+                        // A failed segment is reported and dropped, as a failed pass was before; earlier segments stay committed.
+                        commit(statement, preparedStmtSigns, preparedStmtBlocks, preparedStmtSkulls, preparedStmtContainers, preparedStmtItems, preparedStmtWorlds, preparedStmtChat, preparedStmtCommand, preparedStmtSession, preparedStmtEntities, preparedStmtMaterials, preparedStmtArt, preparedStmtEntity, preparedStmtBlockdata);
+                        Database.beginTransaction(statement, Config.getGlobal().MYSQL);
+                        segmentRecords = 0;
+                        segmentStart = System.nanoTime();
+                    }
+                }
             }
 
             // commit data to database
@@ -309,6 +327,34 @@ public class Process {
         }
         catch (Exception e) {
             ErrorReporter.report(e);
+            if (Config.getGlobal().MYSQL) {
+                discardSegment(statement, preparedStmtSigns, preparedStmtBlocks, preparedStmtSkulls, preparedStmtContainers, preparedStmtItems, preparedStmtWorlds, preparedStmtChat, preparedStmtCommand, preparedStmtSession, preparedStmtEntities, preparedStmtMaterials, preparedStmtArt, preparedStmtEntity, preparedStmtBlockdata);
+            }
         }
+    }
+
+    /**
+     * Drops a MySQL segment whose batches failed: rows still queued in other statements must not
+     * leak into the next segment, and the next START TRANSACTION would otherwise commit the part
+     * that did execute.
+     */
+    private static void discardSegment(Statement statement, PreparedStatement... preparedStatements) {
+        for (PreparedStatement preparedStatement : preparedStatements) {
+            try {
+                preparedStatement.clearBatch();
+            }
+            catch (Exception e) {
+                ErrorReporter.report(e);
+            }
+        }
+
+        try {
+            statement.executeUpdate("ROLLBACK");
+        }
+        catch (Exception e) {
+            ErrorReporter.report(e);
+        }
+        Consumer.transacting = false;
+        Consumer.interrupt = false;
     }
 }
