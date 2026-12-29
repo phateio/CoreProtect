@@ -42,7 +42,7 @@ jobs:
             *) echo "::error::Tag ${TAG} must start with v${version}-" ; exit 1 ;;
           esac
           built="$(ls target/CoreProtect-*.jar | grep -v '/original-' | tail -n 1)"
-          jar_file="target/CoreProtect-${TAG#v}.jar"
+          jar_file="target/CoreProtect-CE-${TAG#v}.jar"
           mv "${built}" "${jar_file}"
           echo "jar_file=${jar_file}" >> "${GITHUB_OUTPUT}"
 
