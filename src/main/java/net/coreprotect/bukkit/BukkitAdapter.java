@@ -69,6 +69,8 @@ public class BukkitAdapter implements BukkitInterface {
     public static final int BUKKIT_V26_0 = 26000;
     public static final int BUKKIT_V26_1 = 26010;
     public static final int BUKKIT_V26_2 = 26020;
+    public static final int BUKKIT_V26_3 = 26030;
+    public static final int BUKKIT_V26_4 = 26040;
 
     public static int getAdapterVersion(int major, int minor) {
         return getAdapterVersion(major, minor, 0);
@@ -110,8 +112,22 @@ public class BukkitAdapter implements BukkitInterface {
             case BUKKIT_V26_2:
                 ADAPTER = new Bukkit_v26_2();
                 break;
+            case BUKKIT_V26_3:
+                ADAPTER = new Bukkit_v26_3();
+                break;
+            case BUKKIT_V26_4:
+                ADAPTER = new Bukkit_v26_4();
+                break;
             default:
-                ADAPTER = ConfigHandler.SERVER_VERSION >= BUKKIT_V26_2 ? new Bukkit_v26_2() : new Bukkit_v1_21();
+                if (ConfigHandler.SERVER_VERSION >= BUKKIT_V26_4) {
+                    ADAPTER = new Bukkit_v26_4();
+                }
+                else if (ConfigHandler.SERVER_VERSION >= BUKKIT_V26_3) {
+                    ADAPTER = new Bukkit_v26_3();
+                }
+                else {
+                    ADAPTER = ConfigHandler.SERVER_VERSION >= BUKKIT_V26_2 ? new Bukkit_v26_2() : new Bukkit_v1_21();
+                }
                 break;
         }
     }
